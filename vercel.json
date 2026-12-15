@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["sin1"],
+  "functions": {
+    "src/app/api/imports/route.ts": { "maxDuration": 20 },
+    "src/app/api/resolve-link/route.ts": { "maxDuration": 20 },
+    "src/app/api/resolve-queue/route.ts": { "maxDuration": 15 },
+    "src/app/api/refresh-notice/route.ts": { "maxDuration": 60 },
+    "src/app/api/og/[id]/route.tsx": { "maxDuration": 15 }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    }
+  ]
+}

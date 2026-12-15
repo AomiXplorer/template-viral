@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --shell-max: 76rem;
+    --edge: 1rem;
+    --radius: 12px;
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    @apply bg-ink-900 text-chalk antialiased;
+    font-feature-settings: "ss01" 1, "cv01" 1;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(215, 255, 58, 0.3);
+    color: #fff;
+  }
+
+  a {
+    @apply text-inherit no-underline;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.acid.DEFAULT");
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  input, button, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .shell {
+    width: 100%;
+    max-width: var(--shell-max);
+    margin-inline: auto;
+    padding-inline: var(--edge);
+  }
+
+  .panel {
+    @apply rounded-card border border-line bg-ink-700;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-pill border border-line bg-ink-600 px-3 py-1.5 text-[0.78rem] font-medium text-chalk-dim transition-colors duration-200;
+  }
+
+  .chip[data-active="true"] {
+    @apply border-acid/60 bg-acid-wash text-chalk;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-transform duration-150 ease-swift;
+  }
+
+  .btn:active {
+    transform: translateY(1px);
+  }
+
+  .btn-primary {
+    @apply btn bg-acid text-ink-900 hover:bg-acid-deep;
+  }
+
+  .btn-ghost {
+    @apply btn border border-line bg-transparent text-chalk hover:border-line-strong hover:bg-ink-600;
+  }
+
+  .btn-quiet {
+    @apply btn bg-ink-600 text-chalk-dim hover:text-chalk;
+  }
+
+  .label {
+    @apply text-[0.72rem] font-medium text-chalk-mute;
+  }
+
+  .skeleton {
+    background-image: linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.09) 40%, rgba(255,255,255,0.04) 80%);
+    background-size: 400px 100%;
+    @apply animate-shimmer;
+  }
+
+  .prose-page h2 {
+    @apply mt-9 mb-3 text-lg font-semibold text-chalk;
+  }
+
+  .prose-page p {
+    @apply mb-4 text-[0.95rem] leading-relaxed text-chalk-dim;
+  }
+
+  .prose-page ul {
+    @apply mb-4 list-disc space-y-2 pl-5 text-[0.95rem] leading-relaxed text-chalk-dim;
+  }
+}
