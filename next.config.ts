@@ -16,9 +16,11 @@ const securityHeaders = [
       "worker-src 'self' blob:",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
-      "media-src 'self' blob: data:",
+      // Previews and covers are served by the template source, so the media and
+      // fetch directives must allow that origin explicitly.
+      "media-src 'self' blob: data: https://templateviral.web.id",
       "font-src 'self' data:",
-      "connect-src 'self' blob: data:",
+      "connect-src 'self' blob: data: https://templateviral.web.id",
       "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'",

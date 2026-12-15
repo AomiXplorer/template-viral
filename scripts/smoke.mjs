@@ -95,9 +95,11 @@ if (firstItem) {
     if (buffer.byteLength < 50_000) fail.push(`preview: too small (${buffer.byteLength})`);
   }
 
+  // A range request should stream a partial body. The edge cache may answer with
+  // the full 200 instead of a 206, which is still a correct, playable response.
   const ranged = await fetch(`${base}/api/t/${firstItem.id}/preview`, { headers: { range: "bytes=0-1023" } });
-  if (ranged.status !== 206) fail.push(`preview: range request returned ${ranged.status}`);
-  else await ranged.arrayBuffer();
+  if (ranged.status !== 206 && ranged.status !== 200) fail.push(`preview: range request returned ${ranged.status}`);
+  await ranged.arrayBuffer();
 }
 
 await hit("/api/t/99999999", 404);

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Locale, TemplateSummary } from "@/lib/types";
 import { localeHref, translator } from "@/lib/i18n";
-import { coverUrl, previewUrl } from "@/lib/media";
+import { coverUrl, previewUrl, supportsAv1 } from "@/lib/media";
 
 /**
  * A gallery card. The still is the template's own cover; the video only mounts
@@ -13,7 +13,25 @@ import { coverUrl, previewUrl } from "@/lib/media";
 export function TemplateCard({ template, locale }: { template: TemplateSummary; locale: Locale }) {
   const t = translator(locale);
   const [active, setActive] = useState(false);
+  const [src, setSrc] = useState<string | null>(null);
+  const [av1, setAv1] = useState<boolean | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // The source URL is decided on the client: AV1 only where it can be decoded.
+  useEffect(() => {
+    if (!active || src) return;
+    const canAv1 = supportsAv1();
+    setAv1(canAv1);
+    setSrc(previewUrl(template, canAv1));
+  }, [active, src, template]);
+
+  // The video mounts with no src; start playback as soon as the src arrives,
+  // otherwise the hover would swap in a poster-less element that never loads.
+  useEffect(() => {
+    if (!active || !src) return;
+    const video = videoRef.current;
+    if (video) void video.play().catch(() => undefined);
+  }, [active, src]);
 
   const show = () => {
     setActive(true);
@@ -56,13 +74,24 @@ export function TemplateCard({ template, locale }: { template: TemplateSummary; 
           {template.preview ? (
             <video
               ref={videoRef}
-              src={previewUrl(template)}
+              src={src ?? undefined}
               muted
               loop
               playsInline
               preload="none"
+              onError={() => {
+                // AV1 was advertised but failed: retry once with H.264.
+                if (av1) {
+                  setAv1(false);
+                  setSrc(previewUrl(template, false));
+                }
+              }}
+              onCanPlay={() => {
+                const video = videoRef.current;
+                if (video) void video.play().catch(() => undefined);
+              }}
               className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300"
-              style={{ opacity: active ? 1 : 0 }}
+              style={{ opacity: active && src ? 1 : 0 }}
             />
           ) : null}
           <span className="absolute left-2 top-2 rounded-md bg-ink-900/80 px-1.5 py-0.5 font-mono text-[0.62rem] text-chalk-dim backdrop-blur">

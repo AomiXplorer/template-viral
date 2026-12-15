@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { renderFrame, type FrameImage } from "@/lib/editor/render";
 import { downloadBlob, exportVideo, slugify, type ExportProgress, type ExportResult } from "@/lib/editor/export";
 import { specFromTemplate } from "@/lib/editor/spec";
-import { coverUrl, previewUrl } from "@/lib/media";
+import { coverUrl, previewUrl, supportsAv1 } from "@/lib/media";
 import type { Locale, TemplateDetail } from "@/lib/types";
 import { translator } from "@/lib/i18n";
 
@@ -37,6 +37,15 @@ export function TemplateStage({ detail, locale }: { detail: TemplateDetail; loca
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const [previewAv1, setPreviewAv1] = useState(false);
+
+  // Pick the codec after mount: an unsupported source would silently not play.
+  useEffect(() => {
+    const canAv1 = supportsAv1();
+    setPreviewAv1(canAv1);
+    setPreviewSrc(previewUrl(detail, canAv1));
+  }, [detail]);
 
   const images = useMemo<FrameImage[]>(() => slots.map((slot) => slot.bitmap), [slots]);
 
@@ -129,8 +138,14 @@ export function TemplateStage({ detail, locale }: { detail: TemplateDetail; loca
         <div className="space-y-2">
           <div className="panel overflow-hidden">
             <video
-              src={previewUrl(detail)}
+              src={previewSrc ?? undefined}
               poster={coverUrl(detail.id, false)}
+              onError={() => {
+                if (previewAv1) {
+                  setPreviewAv1(false);
+                  setPreviewSrc(previewUrl(detail, false));
+                }
+              }}
               controls
               loop
               muted
