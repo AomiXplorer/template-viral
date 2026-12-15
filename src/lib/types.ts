@@ -69,22 +69,50 @@ export interface ResolvedPost {
   cover?: string | null;
 }
 
-/** A template the resolver found in that post (comments, bio, description). */
+/**
+ * A template the resolver found in that post (bio, caption, comments).
+ *
+ * Note the two ids: `id` is the Alight Motion / CapCut project id, which is NOT a
+ * catalog id. The catalog id, when the preset has already been published, is
+ * `existing_template.id` — and a `pending` existing_template still 404s upstream,
+ * so it must not be linked internally.
+ */
 export interface ResolvedPreset {
   id?: string | null;
   title?: string | null;
   app?: TemplateApp | string | null;
   ratio?: string | null;
   slots?: number | null;
+  link?: string | null;
+  raw_url?: string | null;
   url?: string | null;
   template?: string | null;
+  found_in?: string | null;
+  label?: string | null;
+  snippet?: string | null;
+  obfuscated?: boolean | null;
+  community_source?: boolean | null;
+  awaiting_review?: boolean | null;
+  existing_template?: {
+    id: string;
+    title?: string | null;
+    ratio?: string | null;
+    status?: string | null;
+  } | null;
   [key: string]: unknown;
+}
+
+export interface ExternalLink {
+  url: string;
+  host_label?: string | null;
+  label?: string | null;
+  snippet?: string | null;
 }
 
 export interface ResolveResult {
   post: ResolvedPost | null;
   presets: ResolvedPreset[];
-  external_links: string[];
+  external_links: ExternalLink[];
   scanned?: Record<string, unknown>;
   error?: string;
 }

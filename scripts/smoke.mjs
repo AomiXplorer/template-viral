@@ -120,6 +120,26 @@ if (resolved) {
   if (!Array.isArray(body.presets)) fail.push("resolve-link: presets missing");
 }
 
+// A TikTok post whose only preset is still pending: it must expose a real
+// external link, and any catalog id it reports must be numeric. A project id
+// used as a catalog id is exactly what produced a 404 before.
+const tiktok = await hit("/api/resolve-link", 200, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ url: "https://vt.tiktok.com/ZSGPR3TK9/" }),
+});
+if (tiktok) {
+  const body = await tiktok.json();
+  if (!body.presets?.length) fail.push("resolve-link: tiktok preset missing");
+  for (const preset of body.presets ?? []) {
+    const existing = preset.existing_template;
+    if (existing?.id && !/^\d+$/.test(String(existing.id))) fail.push("resolve-link: non-numeric catalog id");
+    const hasExternal = Boolean(preset.link || preset.raw_url || preset.url);
+    const openable = existing?.id && existing.status !== "pending";
+    if (!openable && !hasExternal) fail.push("resolve-link: preset with nowhere to open");
+  }
+}
+
 // A link the source rejects must pass its own message through, not a 500.
 const rejected = await hit("/api/imports", 400, {
   method: "POST",
