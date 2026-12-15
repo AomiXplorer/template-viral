@@ -1,8 +1,6 @@
 import { catalogCache } from "./cache";
-import { catalogCounts, getTemplate } from "./repo";
-import { queueStats } from "./resolver";
-import { analyticsSnapshot } from "./analytics";
-import { idempotencyStats } from "./idempotency";
+import { getDetail, listTemplates } from "./catalog";
+import { upstreamState } from "./upstream";
 
 export interface HealthReport {
   status: "ok" | "degraded";
@@ -11,23 +9,39 @@ export interface HealthReport {
   subsystems: Record<string, unknown>;
 }
 
-export function healthReport(): HealthReport {
+/**
+ * Deep check: it verifies the app is up *and* that it can still read the source
+ * it mirrors. A mirror that cannot reach its source is degraded, not healthy,
+ * even though every route still answers from cache.
+ */
+export async function healthReport(): Promise<HealthReport> {
   const memory = process.memoryUsage();
   const checks: HealthReport["checks"] = {};
 
-  checks.catalog = catalogCounts.all > 0
-    ? { ok: true, detail: `${catalogCounts.all} templates indexed` }
-    : { ok: false, detail: "catalog empty" };
+  const started = Date.now();
+  let upstreamOk = true;
+  let upstreamDetail = "";
+  try {
+    const page = await listTemplates({ limit: 1 });
+    upstreamOk = page.items.length > 0;
+    upstreamDetail = `${page.counts.all} templates upstream · ${Date.now() - started}ms`;
+  } catch (error) {
+    upstreamOk = false;
+    upstreamDetail = (error as Error).message;
+  }
+  checks.upstream = { ok: upstreamOk, detail: upstreamDetail };
 
-  const sample = getTemplate("1");
-  checks.lookup = sample ? { ok: true, detail: `id=1 ${sample.recipe}` } : { ok: false, detail: "lookup failed" };
+  try {
+    const detail = await getDetail("101");
+    checks.detail = detail ? { ok: true, detail: `id=101 ${detail.slots} slots` } : { ok: false, detail: "no detail" };
+  } catch {
+    checks.detail = { ok: false, detail: "detail read failed" };
+  }
 
-  checks.heap = memory.heapUsed < 900 * 1024 * 1024
-    ? { ok: true, detail: `${Math.round(memory.heapUsed / 1024 / 1024)} MB heap` }
-    : { ok: false, detail: "heap pressure" };
-
-  const queue = queueStats();
-  checks.queue = queue.depth < 190 ? { ok: true, detail: `depth ${queue.depth}` } : { ok: false, detail: "queue saturated" };
+  checks.heap =
+    memory.heapUsed < 900 * 1024 * 1024
+      ? { ok: true, detail: `${Math.round(memory.heapUsed / 1024 / 1024)} MB heap` }
+      : { ok: false, detail: "heap pressure" };
 
   const status = Object.values(checks).every((check) => check.ok) ? "ok" : "degraded";
   return {
@@ -36,9 +50,7 @@ export function healthReport(): HealthReport {
     checks,
     subsystems: {
       cache: catalogCache.stats(),
-      idempotency: idempotencyStats(),
-      queue,
-      analytics: analyticsSnapshot(),
+      upstream: upstreamState(),
       runtime: process.env.VERCEL_REGION ?? process.env.AWS_REGION ?? "local",
     },
   };

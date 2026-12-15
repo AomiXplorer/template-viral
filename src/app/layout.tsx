@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s — Template Viral",
   },
   description:
-    "Pick a viral video template or paste a TikTok, YouTube, CapCut or Alight Motion link to add your photos and download the MP4, right in the browser.",
+    "Browse CapCut and Alight Motion templates with real previews. Watch a template, download its MP4, or render your own photos into the same ratio, length and slot count, in the browser.",
   applicationName: "Template Viral",
   alternates: {
     canonical: "/",
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     alternateLocale: ["id_ID"],
     title: "Template Viral — CapCut & Alight Motion video templates",
     description:
-      "Pick a viral video template or paste a link to add your photos and download the MP4.",
+      "CapCut and Alight Motion templates with real previews, MP4 download and a local photo render.",
     url: "/",
   },
   twitter: { card: "summary_large_image" },

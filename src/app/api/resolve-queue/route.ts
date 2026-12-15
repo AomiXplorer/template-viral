@@ -1,20 +1,19 @@
 import { json } from "@/lib/server/http";
 import { route } from "@/lib/server/gateway";
-import { getJob, resolveQueueSnapshot } from "@/lib/server/resolver";
+import { upstreamJson } from "@/lib/server/upstream";
 
 export const runtime = "nodejs";
 
-/** Bounded long-poll: answers as soon as the job settles, never holds a lambda open. */
+/** Passes through the source's queue snapshot for a resolve key. */
 export const GET = route(
   async (request) => {
-    const key = new URL(request.url).searchParams.get("key") ?? "";
-    const deadline = Date.now() + 4000;
-    let job = key ? getJob(key) : null;
-    while (job && (job.status === "queued" || job.status === "resolving") && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      job = getJob(key);
-    }
-    return json({ job, queue: resolveQueueSnapshot() }, { headers: { "cache-control": "no-store" } });
+    const params = new URL(request.url).searchParams.toString();
+    const snapshot = await upstreamJson<Record<string, unknown>>(`/api/resolve-queue${params ? `?${params}` : ""}`, {
+      ttl: 0,
+      timeoutMs: 8000,
+      fallback: null,
+    });
+    return json({ queue: snapshot }, { headers: { "cache-control": "no-store" } });
   },
   { limit: { name: "resolve-queue", limit: 240, windowMs: 60_000 } },
 );

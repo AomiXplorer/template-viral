@@ -22,8 +22,8 @@ async function hit(path, expect = 200, opts = {}) {
 
 const html = [
   "/", "/alight-motion", "/capcut", "/how-it-works", "/privacy", "/terms",
-  "/alight-motion/9-16", "/alight-motion/6-photos", "/capcut/1-1", "/capcut/3-photos",
-  "/t/1", "/t/37", "/p/1", "/id", "/id/alight-motion", "/id/t/1", "/admin",
+  "/alight-motion/9-16", "/alight-motion/6-photos", "/capcut/9-16", "/capcut/3-photos",
+  "/t/101", "/t/68", "/id", "/id/alight-motion", "/id/t/101", "/admin",
 ];
 for (const path of html) {
   const response = await hit(path);
@@ -33,79 +33,107 @@ for (const path of html) {
   if (text.length < 2000) fail.push(`${path} html suspiciously small (${text.length})`);
 }
 
-// API contracts
+// Catalog contract, straight through from the source.
 const templates = await hit("/api/templates?limit=5");
+let firstItem = null;
 if (templates) {
   const body = await templates.json();
   if (!Array.isArray(body.items) || body.items.length !== 5) fail.push("templates: items shape");
   if (typeof body.next !== "string") fail.push("templates: next cursor missing");
   if (!body.counts || typeof body.counts.all !== "number") fail.push("templates: counts missing");
-  if (!body.items[0].spec?.layers?.length) fail.push("templates: spec missing");
-  const next = await hit(`/api/templates?limit=5&cursor=${encodeURIComponent(body.next)}`);
+  const item = body.items[0];
+  for (const field of ["id", "title", "app", "ratio", "width", "height", "duration_s", "slots", "preview_v"]) {
+    if (item[field] === undefined) fail.push(`templates: missing field ${field}`);
+  }
+  firstItem = item;
+  const next = await hit(`/api/templates?limit=5&next=${encodeURIComponent(body.next)}`);
   if (next) {
     const page2 = await next.json();
     if (!page2.items.length) fail.push("templates: cursor page empty");
-    if (page2.items[0].id === body.items[0].id) fail.push("templates: cursor repeated first item");
+    if (page2.items[0].id === item.id) fail.push("templates: cursor repeated first item");
   }
 }
 
-const filtered = await hit("/api/templates?app=capcut&ratio=9:16&limit=3");
+const filtered = await hit("/api/templates?app=capcut&limit=3");
 if (filtered) {
   const body = await filtered.json();
-  if (body.items.some((item) => item.app !== "capcut" || item.ratio !== "9:16")) fail.push("templates: filter leak");
+  if (body.items.some((item) => item.app !== "capcut")) fail.push("templates: app filter leak");
+}
+
+const ratioFiltered = await hit("/api/templates?ratio=1:1&limit=3");
+if (ratioFiltered) {
+  const body = await ratioFiltered.json();
+  if (body.items.some((item) => item.ratio !== "1:1")) fail.push("templates: ratio filter leak");
 }
 
 const invalid = await hit("/api/templates?limit=999", 422);
 if (invalid) await invalid.text();
+const badCursor = await hit("/api/templates?next=abc", 422);
+if (badCursor) await badCursor.text();
 
-const detail = await hit("/api/t/1");
-if (detail) {
-  const body = await detail.json();
-  if (body.id !== "1" || !Array.isArray(body.related)) fail.push("detail: shape");
+if (firstItem) {
+  const detail = await hit(`/api/t/${firstItem.id}`);
+  if (detail) {
+    const body = await detail.json();
+    if (body.id !== firstItem.id) fail.push("detail: wrong id");
+    if (!Array.isArray(body.related)) fail.push("detail: related missing");
+    if (typeof body.slots !== "number") fail.push("detail: slots missing");
+  }
+
+  const cover = await hit(`/api/t/${firstItem.id}/cover`);
+  if (cover) {
+    const type = cover.headers.get("content-type") ?? "";
+    if (!type.startsWith("image/")) fail.push(`cover: content-type ${type}`);
+    await cover.arrayBuffer();
+  }
+
+  const preview = await hit(`/api/t/${firstItem.id}/preview`);
+  if (preview) {
+    const type = preview.headers.get("content-type") ?? "";
+    if (!type.startsWith("video/")) fail.push(`preview: content-type ${type}`);
+    const buffer = await preview.arrayBuffer();
+    if (buffer.byteLength < 50_000) fail.push(`preview: too small (${buffer.byteLength})`);
+  }
+
+  const ranged = await fetch(`${base}/api/t/${firstItem.id}/preview`, { headers: { range: "bytes=0-1023" } });
+  if (ranged.status !== 206) fail.push(`preview: range request returned ${ranged.status}`);
+  else await ranged.arrayBuffer();
 }
-await hit("/api/t/99999", 404);
-await hit("/api/packages/1");
-await hit("/api/packages/999", 404);
-await hit("/api/me");
+
+await hit("/api/t/99999999", 404);
 await hit("/api/health");
+await hit("/api/me");
 await hit("/api/avatar/abc");
-await hit("/api/og/1");
-await hit("/api/auth/sign-in/social", 501, {
+await hit("/api/og/101");
+
+// Link resolution against the real source.
+const resolved = await hit("/api/resolve-link", 200, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ provider: "google" }),
+  body: JSON.stringify({ url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }),
 });
-await hit("/api/pageviews", 202, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ path: "/t/1", templateId: "1" }),
-});
-await hit("/api/imports", 422, {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ url: "http://127.0.0.1/admin" }),
-});
-await hit("/api/imports", 422, {
+if (resolved) {
+  const body = await resolved.json();
+  if (!body.post || body.post.platform !== "youtube") fail.push("resolve-link: post shape");
+  if (!Array.isArray(body.presets)) fail.push("resolve-link: presets missing");
+}
+
+// A link the source rejects must pass its own message through, not a 500.
+const rejected = await hit("/api/imports", 400, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ url: "https://example.com/not-a-template" }),
 });
-await hit("/api/admin/templates/1", 403, { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" });
-
-// Idempotency: same key twice must return the same job.
-const key = crypto.randomUUID();
-const payload = JSON.stringify({ url: "https://www.tiktok.com/@creator/video/1234567890" });
-const first = await hit("/api/imports", 202, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key }, body: payload });
-const second = await hit("/api/imports", 202, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key }, body: payload });
-if (first && second) {
-  const a = await first.json();
-  const b = await second.json();
-  if (a.job?.id !== b.job?.id) fail.push("idempotency: different job ids");
-  if (!second.headers.get("idempotent-replay")) fail.push("idempotency: replay header missing");
+if (rejected) {
+  const body = await rejected.json();
+  if (!body.message) fail.push("imports: rejection message missing");
 }
 
-const queue = await hit("/api/resolve-queue");
-if (queue) await queue.json();
+await hit("/api/pageviews", 202, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ path: "/t/101", templateId: "101" }),
+});
 
 // Conditional GET must short circuit.
 const etagResponse = await fetch(`${base}/api/templates?limit=2`);
@@ -116,7 +144,6 @@ else {
   if (conditional.status !== 304) fail.push(`cache: conditional GET returned ${conditional.status}`);
 }
 
-// Rate limit headers present.
 const headers = await fetch(`${base}/api/templates?limit=1`);
 if (!headers.headers.get("x-ratelimit-limit")) fail.push("rate limit: headers missing");
 

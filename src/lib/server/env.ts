@@ -14,6 +14,8 @@ const schema = z.object({
   REDIS_REST_URL: z.string().default(""),
   REDIS_REST_TOKEN: z.string().default(""),
   DATABASE_URL: z.string().default(""),
+  /** The template source this app mirrors. */
+  UPSTREAM_BASE: z.string().url().default("https://templateviral.web.id"),
 });
 
 const parsed = schema.safeParse(process.env);

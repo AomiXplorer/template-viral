@@ -44,7 +44,10 @@ Every item from the project brief, where it is handled, and what it costs.
 | TCP port exhaustion | `retry.ts` | Outbound calls are few, bounded and abortable; Node's global agent reuses keep-alive sockets. |
 | WebSocket | `/api/refresh-notice` | Server-sent events instead: one direction, no duplex socket a lambda cannot hold, self-closing with a heartbeat. |
 | Database seeder | `scripts/seed.mjs` | Deterministic generator (seeded PRNG) so the catalog is reproducible byte for byte. |
-| Query builder | `lib/server/query.ts` | Typed filters, sorts and cursors; values are data, never concatenated. |
+| Query builder | `lib/server/catalog.ts` | Typed query object translated to a `URLSearchParams`; values are data, never concatenated into a URL by hand. |
+| Third-party dependency | `lib/server/upstream.ts` | Timeout, bounded retries, TTL cache, circuit breaker, error mapping, stale-safe fallbacks, media streaming with abort. |
+| Upstream rate limits | `upstream.ts` | A `429` becomes a `503` with `Retry-After` and counts toward the breaker instead of hammering the source. |
+| Media egress | `template-card.tsx`, `template-stage.tsx` | Playback hot-links the source; only downloads are proxied, with `Range` forwarding and edge caching. |
 
 ## Operational defaults
 

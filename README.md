@@ -1,21 +1,33 @@
 # Template Viral
 
-A video-template gallery with an in-browser editor and MP4 export, built as a
-Next.js 15 (App Router) TypeScript application. Pick a template, drop photos into
-its slots, scrub the timeline, export the video. Photos never leave the browser.
+A working mirror of templateviral.web.id: the real catalog, the real previews and
+the real link resolver, plus an editor that renders your own photos into the same
+shape and exports an MP4. Next.js 15 (App Router), TypeScript, deployed on Vercel.
 
 ## What it does
 
-- **Gallery** with cursor pagination, search, aspect-ratio / photo-count / sort filters.
-- **Template pages** at `/t/:id` with a real first-frame preview, slot editor,
-  timeline scrubber and export.
-- **Editor** that renders every frame from the template's own data, so the export
-  matches the preview. H.264 MP4 through WebCodecs; WebM fallback where the
-  browser cannot encode H.264.
-- **Link import**: paste a TikTok / YouTube / CapCut / Alight Motion share link and
-  the server resolves it through a bounded queue with SSRF guards.
+- **Real catalog**: `/api/templates`, `/api/t/:id`, `/api/packages/:id` proxy the
+  source with caching, ETags, timeouts, retries and a circuit breaker. Nothing is
+  seeded or invented.
+- **Real previews**: gallery cards show the source cover, then play the source MP4
+  on hover; template pages play it in full. Previews and covers are also streamed
+  through `/api/t/:id/preview` and `/api/t/:id/cover` so they can be downloaded and
+  cached at the edge.
+- **Link resolution**: paste a TikTok / YouTube / CapCut / Alight Motion link and
+  `/api/resolve-link` reads the post and lists the templates shared in it;
+  `/api/imports` queues a full import for the link and is polled to completion.
+- **Photo editor**: renders your photos into the template's slot count, ratio and
+  duration on a canvas, then encodes H.264 MP4 through WebCodecs (WebM fallback).
+  Photos never leave the device.
 - **Two locales** (`/` and `/id`) from one page tree, with hreflang and canonicals.
 - **API surface** at `/api/*` documented in [docs/API.md](docs/API.md).
+
+## What is not mirrored
+
+The source's private project files (the actual Alight Motion scene) are not public,
+so the photo render uses the template's numbers with a generated cut pattern
+rather than the original scene graph. The template's own MP4 is downloadable
+as-is. See `docs/ARCHITECTURE.md`.
 
 ## Stack
 
@@ -27,7 +39,6 @@ server primitive has a Redis/Postgres adapter point).
 
 ```bash
 npm install
-npm run seed        # regenerate data/templates.json (optional)
 npm run dev         # http://localhost:3000
 npm run build && npm start
 npm run smoke       # hits every route and API against a running server
@@ -45,8 +56,6 @@ src/components          UI: gallery, cards, editor stage, import bar
 src/lib/editor          canvas renderer + WebCodecs exporter
 src/lib/server          env, logger, rate limit, cache, queue, repo, gateway
 src/lib/types.ts        the template data contract
-scripts/seed.mjs        deterministic catalog generator
-data/templates.json     the generated catalog
 docs/                   architecture, API, production notes
 deploy/k8s              manifests for a container deployment
 ```
@@ -60,24 +69,20 @@ deploy/k8s              manifests for a container deployment
 (the image uses the Next standalone output). Kubernetes manifests are in
 `deploy/k8s`.
 
-## How templates work
+## How the two halves fit
 
-A template is data, not a video:
+```
+upstream (templateviral.web.id)
+  /api/templates ─┐
+  /api/t/:id      ├─► lib/server/upstream.ts ─► lib/server/catalog.ts ─► pages + /api
+  /api/resolve-link ┘        cache · retry · timeout · breaker
 
-```jsonc
-{
-  "id": "1", "ratio": "1:1", "width": 1080, "height": 1080, "duration": 18.6, "slots": 6,
-  "layers": [
-    { "kind": "slot", "slot": 0, "x": 0.07, "y": 0.07, "w": 0.42, "h": 0.86,
-      "motion": "kenburns", "from": 0, "to": 8.5, "fade": 0.35 }
-  ],
-  "fx": { "vignette": true, "grain": true, "scanlines": false, "letterbox": false }
-}
+browser
+  photos ─► lib/editor/spec.ts ─► lib/editor/render.ts ─► canvas ─► WebCodecs ─► MP4
 ```
 
-`renderFrame(ctx, spec, images, t)` turns that into one canvas frame;
-`exportVideo()` calls it for every frame and encodes the result. Adding a template
-means adding data, not code.
+The renderer is the only place that turns a spec into pixels; the preview and the
+exporter share it, so what you see is what you get.
 
 ## Licence
 

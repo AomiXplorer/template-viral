@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const digest = createHash("sha256").update(id).digest();
-  const hue = digest[0]! * 360 / 255;
+  const hue = (digest[0]! * 360) / 255;
   const accent = `hsl(${Math.round(hue)} 85% 62%)`;
   const cells: string[] = [];
   for (let y = 0; y < 5; y += 1) {

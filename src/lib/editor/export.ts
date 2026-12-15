@@ -4,7 +4,7 @@
  * the browser cannot encode H.264 the exporter falls back to MediaRecorder so the
  * user still gets a file, and says which container it produced.
  */
-import type { TemplateSpec } from "../types";
+import type { TemplateSpec } from "./types";
 import { renderFrame, type FrameImage } from "./render";
 
 export type ExportProgress = {

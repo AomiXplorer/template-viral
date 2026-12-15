@@ -21,6 +21,11 @@ export default function Terms() {
         Your photos remain yours. Because they are never uploaded, we cannot access, copy, moderate or restore them. Keep your
         own copies of anything you care about.
       </p>
+      <h2>Template source</h2>
+      <p>
+        Templates, previews and link resolution come from templateviral.web.id. Template credits belong to their authors; this
+        site does not claim ownership of them and is not affiliated with CapCut or Alight Motion.
+      </p>
       <h2>Availability</h2>
       <p>
         The service is provided as is, without warranty. Templates may change or be removed, and an export can fail on an

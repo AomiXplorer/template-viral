@@ -5,13 +5,9 @@ import { Gallery } from "@/components/gallery";
 import { parseCatalogQuery, queryToSearch, type RawSearchParams } from "@/lib/catalog-query";
 import { translator } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale";
-import { facets, listTemplates } from "@/lib/server/repo";
+import { facets, listTemplates } from "@/lib/server/catalog";
 
 const RATIOS = ["9-16", "1-1", "4-5", "16-9"] as const;
-
-export function generateStaticParams() {
-  return RATIOS.map((facet) => ({ facet }));
-}
 
 function resolveFacet(facet: string) {
   const ratio = RATIOS.includes(facet as (typeof RATIOS)[number]) ? facet.replace("-", ":") : null;
@@ -24,17 +20,15 @@ export async function generateMetadata({ params }: { params: Promise<{ facet: st
   const { facet } = await params;
   const resolved = resolveFacet(facet);
   if (!resolved) return { title: "Not found" };
-  const title = resolved.ratio
-    ? `CapCut ${resolved.ratio} presets`
-    : `CapCut presets with ${resolved.slots} photos`;
+  const title = resolved.ratio ? `CapCut ${resolved.ratio} presets` : `CapCut presets with ${resolved.slots} photos`;
   return {
     title,
-    description: `${title}: fill the photo slots with your own images and export an MP4 in the browser.`,
+    description: `${title}: real previews, MP4 download, and a local photo render in the same ratio and slot count.`,
     alternates: { canonical: `/capcut/${facet}`, languages: { id: `/id/capcut/${facet}` } },
   };
 }
 
-export default async function AlightMotionFacet({
+export default async function CapcutFacet({
   params,
   searchParams,
 }: {
@@ -51,11 +45,10 @@ export default async function AlightMotionFacet({
   const query = {
     ...parseCatalogQuery(raw),
     app: "capcut" as const,
-    ...(resolved.ratio ? { ratio: resolved.ratio } : {}),
+    ...(resolved.ratio ? { ratio: resolved.ratio as "9:16" | "1:1" | "4:5" | "16:9" } : {}),
     ...(resolved.slots ? { slots: resolved.slots } : {}),
   };
-  const page = listTemplates(query);
-  const facetData = facets("capcut");
+  const [page, facetData] = await Promise.all([listTemplates(query), facets("capcut")]);
   const heading = resolved.ratio
     ? `CapCut ${resolved.ratio} presets`
     : `CapCut presets with ${resolved.slots} photos`;
@@ -63,7 +56,7 @@ export default async function AlightMotionFacet({
   return (
     <FacetPage
       heading={heading}
-      intro={`${page.counts.all} templates in the catalog. Every card opens straight into the editor with its photo slots ready.`}
+      intro={`${page.counts.all} templates in this cut. Every card opens to its preview and the local photo render.`}
       breadcrumb={[
         { href: "/capcut", label: "CapCut" },
         { href: `/capcut/${facet}`, label: resolved.ratio ?? `${resolved.slots} photos` },

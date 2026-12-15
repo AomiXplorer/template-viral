@@ -12,8 +12,6 @@ interface FilterBarProps {
   slots: Array<{ slots: number; count: number }>;
 }
 
-const SORTS = ["newest", "views", "duration", "slots"] as const;
-
 export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
   const t = translator(locale);
   const router = useRouter();
@@ -31,7 +29,7 @@ export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
       if (value === null || value === "") next.delete(key);
       else next.set(key, value);
     }
-    next.delete("cursor");
+    next.delete("next");
     const query = next.toString();
     startTransition(() => router.push(query ? `${basePath}?${query}` : basePath, { scroll: false }));
   };
@@ -39,23 +37,23 @@ export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
   const active = (key: string, value: string) => (params.get(key) ?? "") === value;
 
   return (
-    <div className={`space-y-3 ${pending ? "opacity-70" : ""} transition-opacity`}>
+    <div className={`space-y-3 transition-opacity ${pending ? "opacity-70" : ""}`}>
       <form
-        className="relative"
+        role="search"
         onSubmit={(event) => {
           event.preventDefault();
           push({ q: term.trim() || null });
         }}
-        role="search"
+        className="relative"
       >
         <input
           value={term}
           onChange={(event) => setTerm(event.target.value)}
           placeholder={t("filter.search")}
           aria-label={t("filter.search")}
-          className="w-full rounded-lg border border-line bg-ink-700 px-3 py-2.5 text-sm text-chalk placeholder:text-chalk-faint focus:border-acid/50"
           maxLength={80}
           enterKeyHint="search"
+          className="w-full rounded-lg border border-line bg-ink-700 px-3 py-2.5 text-sm text-chalk placeholder:text-chalk-faint focus:border-acid/50"
         />
         {term ? (
           <button
@@ -65,6 +63,7 @@ export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
               push({ q: null });
             }}
             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs text-chalk-mute hover:text-chalk"
+            aria-label="Clear search"
           >
             ✕
           </button>
@@ -76,13 +75,7 @@ export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
           {t("filter.all")}
         </button>
         {ratios.map((entry) => (
-          <button
-            key={entry.ratio}
-            type="button"
-            className="chip"
-            data-active={active("ratio", entry.ratio)}
-            onClick={() => push({ ratio: entry.ratio })}
-          >
+          <button key={entry.ratio} type="button" className="chip" data-active={active("ratio", entry.ratio)} onClick={() => push({ ratio: entry.ratio })}>
             {entry.ratio}
             <span className="font-mono text-[0.66rem] text-chalk-faint">{entry.count}</span>
           </button>
@@ -95,29 +88,8 @@ export function FilterBar({ locale, basePath, ratios, slots }: FilterBarProps) {
           {t("filter.all")}
         </button>
         {slots.map((entry) => (
-          <button
-            key={entry.slots}
-            type="button"
-            className="chip"
-            data-active={active("slots", String(entry.slots))}
-            onClick={() => push({ slots: String(entry.slots) })}
-          >
+          <button key={entry.slots} type="button" className="chip" data-active={active("slots", String(entry.slots))} onClick={() => push({ slots: String(entry.slots) })}>
             {entry.slots}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="label mr-1">{t("filter.sort")}</span>
-        {SORTS.map((sort) => (
-          <button
-            key={sort}
-            type="button"
-            className="chip"
-            data-active={(params.get("sort") ?? "newest") === sort}
-            onClick={() => push({ sort })}
-          >
-            {t(`filter.sort.${sort}` as never)}
           </button>
         ))}
       </div>

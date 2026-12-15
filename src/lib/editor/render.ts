@@ -4,7 +4,7 @@
  * preview and the exporter both call `renderFrame`, which is why what you see is
  * exactly what gets encoded.
  */
-import type { MotionKind, SlotLayer, TemplateLayer, TemplateSpec } from "../types";
+import type { MotionKind, SlotLayer, TemplateLayer, TemplateSpec } from "./types";
 
 export type FrameImage = CanvasImageSource | null;
 

@@ -1,143 +1,106 @@
+/**
+ * The upstream data contract, mirrored exactly. These are the shapes
+ * templateviral.web.id returns from /api/templates and /api/t/:id, so the app
+ * never invents fields the source does not have.
+ */
+export type Locale = "en" | "id";
+
 export type TemplateApp = "alight-motion" | "capcut";
-
 export type TemplateRatio = "9:16" | "1:1" | "4:5" | "16:9";
-
 export type TemplateTier = "free" | "pro";
-
-export type MotionKind =
-  | "kenburns"
-  | "push-in"
-  | "zoom-out"
-  | "slide-left"
-  | "slide-up"
-  | "flip"
-  | "rotate"
-  | "iris"
-  | "sway"
-  | "strobe"
-  | "pan-right";
-
-export interface SlotLayer {
-  kind: "slot";
-  slot: number;
-  /** Normalised geometry, 0..1 of the canvas. */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Degrees. */
-  rotate?: number;
-  /** Fraction of the layer's shortest side. */
-  radius?: number;
-  motion: MotionKind;
-  from: number;
-  to: number;
-  fade?: number;
-}
-
-export interface TextLayer {
-  kind: "text";
-  text: string;
-  x: number;
-  y: number;
-  /** Font size as a fraction of canvas width. */
-  size: number;
-  weight?: number;
-  color: string;
-  align?: "left" | "center" | "right";
-  from: number;
-  to: number;
-  fade?: number;
-  tracking?: number;
-}
-
-export interface BarLayer {
-  kind: "bar";
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  color: string;
-  rotate?: number;
-  from: number;
-  to: number;
-  fade?: number;
-}
-
-export type TemplateLayer = SlotLayer | TextLayer | BarLayer;
-
-export interface TemplateSpec {
-  id: string;
-  title: string;
-  app: TemplateApp;
-  ratio: TemplateRatio;
-  width: number;
-  height: number;
-  /** Seconds. */
-  duration: number;
-  slots: number;
-  tier: TemplateTier;
-  ai: boolean;
-  recipe: string;
-  palette: { bg: string; accent: string; ink: string; tint: string };
-  fx: { vignette: boolean; grain: boolean; scanlines: boolean; letterbox: boolean };
-  layers: TemplateLayer[];
-  packageId?: string;
-  createdAt: string;
-  views: number;
-}
 
 export interface TemplateSummary {
   id: string;
   title: string;
+  ai: boolean;
+  tier: TemplateTier;
   app: TemplateApp;
   ratio: TemplateRatio;
   width: number;
   height: number;
-  duration: number;
+  duration_s: number;
   slots: number;
-  tier: TemplateTier;
-  ai: boolean;
-  palette: TemplateSpec["palette"];
-  recipe: string;
-  packageId?: string;
-  /** The renderable spec, so a card can draw the real layout instead of a stock image. */
-  spec: TemplateSpec;
+  preview: boolean;
+  preview_av1: boolean;
+  preview_v: string;
+}
+
+export interface Song {
+  title?: string | null;
+  artist?: string | null;
+  url?: string | null;
+  [key: string]: unknown;
 }
 
 export interface TemplateDetail extends TemplateSummary {
+  custom_cover: boolean;
+  author: string | null;
+  songs: Song[];
   related: TemplateSummary[];
-  package?: { id: string; title: string; projects: Array<{ id: string; title: string; ratio: TemplateRatio }> };
+  group_id?: string | null;
 }
 
-export interface PackageSummary {
-  id: string;
-  title: string;
-  projects: Array<{ id: string; title: string; ratio: TemplateRatio }>;
-  cover: TemplateSummary;
+export interface CatalogCounts {
+  all: number;
+  ai: number;
+  mine: number;
 }
 
 export interface CatalogPage {
   items: TemplateSummary[];
   next: string | null;
-  counts: { all: number; ai: number; mine: number };
+  counts: CatalogCounts;
 }
 
-export interface FacetSummary {
-  ratio: TemplateRatio;
-  count: number;
+export interface PackageSummary {
+  id: string;
+  title?: string;
+  projects?: Array<{ id: string; title: string; ratio?: string }>;
+  [key: string]: unknown;
+}
+
+/** A social post resolved from a pasted link. */
+export interface ResolvedPost {
+  platform: string;
+  id: string;
+  url: string;
+  author?: string | null;
+  title?: string | null;
+  cover?: string | null;
+}
+
+/** A template the resolver found in that post (comments, bio, description). */
+export interface ResolvedPreset {
+  id?: string | null;
+  title?: string | null;
+  app?: TemplateApp | string | null;
+  ratio?: string | null;
+  slots?: number | null;
+  url?: string | null;
+  template?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ResolveResult {
+  post: ResolvedPost | null;
+  presets: ResolvedPreset[];
+  external_links: string[];
+  scanned?: Record<string, unknown>;
+  error?: string;
 }
 
 export interface ImportJob {
   id: string;
-  source: "tiktok" | "youtube" | "capcut" | "alight-motion" | "unknown";
-  url: string;
-  status: "queued" | "resolving" | "ready" | "failed";
-  progress: number;
-  templateId: string | null;
-  error: string | null;
-  createdAt: string;
-  updatedAt: string;
+  status: "queued" | "resolving" | "ready" | "failed" | string;
+  progress?: number;
+  template?: string | null;
+  template_id?: string | null;
+  error?: string | null;
+  url?: string | null;
+  [key: string]: unknown;
 }
 
-export type Locale = "en" | "id";
+export interface FacetEntry {
+  value: string;
+  count: number;
+}

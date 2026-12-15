@@ -12,9 +12,8 @@ interface GalleryProps {
 }
 
 /**
- * Cursor-paginated gallery. The first page is server rendered; the rest load on
- * an intersection observer, so there is no page counter and no duplicate item
- * when the underlying catalog changes between requests.
+ * The source paginates by offset (`next`), so this keeps that cursor as an
+ * opaque token, de-duplicates on append, and stops as soon as `next` is null.
  */
 export function Gallery({ initial, locale, query, emptyLabel }: GalleryProps) {
   const [items, setItems] = useState<TemplateSummary[]>(initial.items);
@@ -32,7 +31,9 @@ export function Gallery({ initial, locale, query, emptyLabel }: GalleryProps) {
     if (!next || state === "loading") return;
     setState("loading");
     try {
-      const params = new URLSearchParams({ ...query, cursor: next } as Record<string, string>);
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+      params.set("next", next);
       const response = await fetch(`/api/templates?${params.toString()}`, { headers: { accept: "application/json" } });
       if (!response.ok) throw new Error(String(response.status));
       const page = (await response.json()) as CatalogPage;
@@ -54,28 +55,26 @@ export function Gallery({ initial, locale, query, emptyLabel }: GalleryProps) {
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
-      { rootMargin: "600px 0px" },
+      { rootMargin: "700px 0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, [loadMore, next]);
 
   if (items.length === 0) {
-    return (
-      <p className="rounded-card border border-dashed border-line px-4 py-10 text-center text-sm text-chalk-mute">{emptyLabel}</p>
-    );
+    return <p className="rounded-card border border-dashed border-line px-4 py-10 text-center text-sm text-chalk-mute">{emptyLabel}</p>;
   }
 
   return (
     <>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {items.map((template, index) => (
-          <TemplateCard key={template.id} template={template} locale={locale} priority={index < 4} />
+        {items.map((template) => (
+          <TemplateCard key={template.id} template={template} locale={locale} />
         ))}
       </ul>
       <div ref={sentinel} className="h-8" aria-hidden="true" />
       {state === "loading" ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="skeleton aspect-[3/4] rounded-card" />
           ))}

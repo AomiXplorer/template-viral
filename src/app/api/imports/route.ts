@@ -1,22 +1,33 @@
 import { z } from "zod";
-import { HttpError, clientIp, json, readJson } from "@/lib/server/http";
+import { HttpError, json, readJson } from "@/lib/server/http";
 import { route } from "@/lib/server/gateway";
 import { withIdempotency } from "@/lib/server/idempotency";
-import { enqueueImport } from "@/lib/server/resolver";
+import { upstreamJson } from "@/lib/server/upstream";
+import type { ImportJob } from "@/lib/types";
 
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
   url: z.string().url().max(2048),
+  source_post: z.string().max(2048).optional(),
 });
 
+/**
+ * Starts an import on the source service. The idempotency key is ours: a client
+ * retry must not queue a second resolve on their side either.
+ */
 export const POST = route(
   async (request, ctx) => {
     const body = await readJson(request, bodySchema);
     const key = request.headers.get("idempotency-key");
     const result = await withIdempotency(key, "imports", ctx.ip, async () => {
-      const { job, reused } = await enqueueImport(body.url);
-      return { status: reused ? 200 : 202, body: { job, reused } };
+      const job = await upstreamJson<ImportJob>("/api/imports", {
+        method: "POST",
+        body: body.source_post ? { url: body.url, source_post: body.source_post } : { url: body.url },
+        timeoutMs: 12_000,
+        attempts: 1,
+      });
+      return { status: 202, body: { job } };
     });
     if (result.status >= 400) throw new HttpError(result.status, "import_failed", "Could not start that import.");
     return json(result.body, {

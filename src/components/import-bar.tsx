@@ -2,64 +2,98 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { ImportJob, Locale } from "@/lib/types";
+import type { ImportJob, Locale, ResolveResult } from "@/lib/types";
 import { localeHref, translator } from "@/lib/i18n";
 
+type Phase = "idle" | "resolving" | "importing" | "done";
+
+/**
+ * The link box. Two upstream paths, tried in order:
+ *   1. /api/resolve-link scans a TikTok/YouTube post and returns the templates
+ *      shared in it (bio, description, comments).
+ *   2. /api/imports queues a full import for CapCut / Alight Motion links and is
+ *      polled until the job settles.
+ * Whichever answers first wins; the other's error is only shown if both fail.
+ */
 export function ImportBar({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = translator(locale);
   const router = useRouter();
   const [url, setUrl] = useState("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [resolved, setResolved] = useState<ResolveResult | null>(null);
   const [job, setJob] = useState<ImportJob | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+
+  const busy = phase === "resolving" || phase === "importing";
+
+  const pollJob = async (id: string) => {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const response = await fetch(`/api/imports/${id}`, { cache: "no-store" });
+      if (!response.ok) return null;
+      const { job: current } = (await response.json()) as { job: ImportJob };
+      setJob(current);
+      const templateId = current.template ?? current.template_id;
+      if (templateId) return String(templateId);
+      if (current.status === "failed") throw new Error(current.error || t("import.failed"));
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    }
+    return null;
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!url.trim() || busy) return;
-    setBusy(true);
+    const value = url.trim();
+    if (!value || busy) return;
     setError(null);
+    setResolved(null);
     setJob(null);
+    setPhase("resolving");
+
+    let resolveError: string | null = null;
+    try {
+      const response = await fetch("/api/resolve-link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: value }),
+      });
+      const payload = (await response.json()) as ResolveResult & { message?: string };
+      if (response.ok && payload.post) {
+        setResolved(payload);
+        setPhase("done");
+        return;
+      }
+      resolveError = payload.message ?? (payload as { error?: string }).error ?? null;
+    } catch {
+      resolveError = t("import.failed");
+    }
+
+    setPhase("importing");
     try {
       const response = await fetch("/api/imports", {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          // Retrying this exact submit must not start a second import.
-          "idempotency-key": crypto.randomUUID(),
-        },
-        body: JSON.stringify({ url: url.trim() }),
+        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify({ url: value }),
       });
       const payload = (await response.json()) as { job?: ImportJob; message?: string };
       if (!response.ok || !payload.job) {
-        setError(payload.message ?? "That link could not be read.");
+        setError(payload.message ?? resolveError ?? t("import.failed"));
         return;
       }
       setJob(payload.job);
-      await poll(payload.job.id);
-    } catch {
-      setError("Network error. Check your connection and try again.");
+      const templateId = await pollJob(payload.job.id);
+      if (templateId) {
+        router.push(localeHref(locale, `/t/${templateId}`));
+        return;
+      }
+      setError(resolveError ?? t("import.noPresets"));
+    } catch (caught) {
+      setError((caught as Error).message || t("import.failed"));
     } finally {
-      setBusy(false);
+      setPhase((current) => (current === "done" ? current : "idle"));
     }
   };
 
-  const poll = async (id: string) => {
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const response = await fetch(`/api/imports/${id}`, { cache: "no-store" });
-      if (!response.ok) break;
-      const { job: current } = (await response.json()) as { job: ImportJob };
-      setJob(current);
-      if (current.status === "ready" && current.templateId) {
-        router.push(localeHref(locale, `/t/${current.templateId}`));
-        return;
-      }
-      if (current.status === "failed") {
-        setError(current.error ?? t("import.failed"));
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 700));
-    }
-  };
+  const presetTemplate = (preset: { id?: string | null; template?: string | null }) => preset.template ?? preset.id ?? null;
 
   return (
     <div className={compact ? "" : "panel p-4"}>
@@ -75,19 +109,74 @@ export function ImportBar({ locale, compact = false }: { locale: Locale; compact
           className="min-w-0 flex-1 rounded-lg border border-line bg-ink-800 px-3 py-2.5 text-sm placeholder:text-chalk-faint focus:border-acid/50"
         />
         <button type="submit" className="btn-primary shrink-0" disabled={busy || url.trim().length === 0}>
-          {busy ? t("import.resolving") : t("import.action")}
+          {busy ? (phase === "importing" ? t("import.importing") : t("import.resolving")) : t("import.action")}
         </button>
       </form>
-      {job ? (
+
+      {busy ? (
         <div className="mt-2 flex items-center gap-2 text-[0.75rem] text-chalk-mute">
-          <span className="h-1.5 w-1.5 rounded-full bg-acid animate-pulseRing" />
+          <span className="h-1.5 w-1.5 animate-pulseRing rounded-full bg-acid" />
           <span>
-            {job.status === "ready" ? t("import.ready") : t("import.resolving")} · {Math.round(job.progress * 100)}%
+            {phase === "importing" ? t("import.importing") : t("import.resolving")}
+            {job?.progress ? ` · ${Math.round(Number(job.progress) * 100)}%` : ""}
           </span>
         </div>
       ) : null}
+
+      {resolved?.post ? (
+        <div className="mt-3 space-y-3">
+          <div className="flex items-start gap-3 rounded-lg border border-line bg-ink-800 p-2">
+            {resolved.post.cover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={resolved.post.cover} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" />
+            ) : null}
+            <div className="min-w-0">
+              <p className="truncate text-[0.8rem] font-medium text-chalk">{resolved.post.title || resolved.post.url}</p>
+              <p className="truncate font-mono text-[0.68rem] text-chalk-mute">
+                {resolved.post.platform}
+                {resolved.post.author ? ` · ${resolved.post.author}` : ""}
+              </p>
+            </div>
+          </div>
+
+          {resolved.presets.length > 0 ? (
+            <ul className="space-y-2">
+              {resolved.presets.map((preset, index) => {
+                const templateId = presetTemplate(preset);
+                const body = (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-ink-700 px-3 py-2 transition-colors hover:border-line-strong">
+                    <div className="min-w-0">
+                      <p className="truncate text-[0.8rem] text-chalk">{preset.title || preset.url || `Preset ${index + 1}`}</p>
+                      <p className="font-mono text-[0.66rem] text-chalk-mute">
+                        {[preset.app, preset.ratio, preset.slots ? `${preset.slots} slots` : null].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[0.72rem] text-acid">{t("import.open")}</span>
+                  </div>
+                );
+                return (
+                  <li key={`${templateId ?? preset.url ?? index}`}>
+                    {templateId ? (
+                      <a href={localeHref(locale, `/t/${templateId}`)}>{body}</a>
+                    ) : preset.url ? (
+                      <a href={String(preset.url)} target="_blank" rel="noreferrer noopener">
+                        {body}
+                      </a>
+                    ) : (
+                      body
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[0.76rem] leading-relaxed text-chalk-mute">{t("import.noPresets")}</p>
+          )}
+        </div>
+      ) : null}
+
       {error ? (
-        <p role="alert" className="mt-2 text-[0.75rem] text-flare">
+        <p role="alert" className="mt-2 text-[0.75rem] leading-relaxed text-flare">
           {error}
         </p>
       ) : null}

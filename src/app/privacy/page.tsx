@@ -20,7 +20,8 @@ export default function Privacy() {
       <ul>
         <li>The page you requested, the catalog response, and a coarse request log (path, status, timing, request id).</li>
         <li>An anonymous view count per template. No cookie is required and no cross-site identifier is set.</li>
-        <li>If you paste a share link to import a template, that link is fetched once so its title can be read.</li>
+        <li>If you paste a share link, that link is sent to the template source so it can read the post and list the templates shared in it.</li>
+        <li>Catalog pages, preview videos and covers are fetched from the template source (templateviral.web.id) on your behalf.</li>
       </ul>
       <h2>Cookies</h2>
       <p>
@@ -29,8 +30,9 @@ export default function Privacy() {
       </p>
       <h2>Third parties</h2>
       <p>
-        The site is served by a hosting provider that processes requests on our behalf and keeps its own access logs. There are
-        no advertising networks, no third-party analytics scripts and no embedded trackers.
+        The site is served by a hosting provider that processes requests on our behalf and keeps its own access logs. The
+        template source is a third party that serves the catalog, previews and link resolution. There are no advertising
+        networks, no third-party analytics scripts and no embedded trackers.
       </p>
       <h2>Your choices</h2>
       <p>
